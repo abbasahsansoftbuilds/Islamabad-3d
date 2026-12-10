@@ -1,0 +1,312 @@
+:root {
+  --bg: #0b1020;
+  --panel: rgba(13, 20, 38, 0.82);
+  --panel-border: rgba(120, 160, 255, 0.25);
+  --text: #eaf0ff;
+  --muted: #9fb0d0;
+  --accent: #4da3ff;
+  --accent2: #ffb454;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+}
+
+canvas { display: block; }
+
+/* ---------- Header ---------- */
+#header {
+  position: fixed;
+  top: 16px;
+  left: 18px;
+  z-index: 10;
+  pointer-events: none;
+  text-shadow: 0 2px 8px rgba(0,0,0,0.6);
+}
+#header h1 {
+  margin: 0;
+  font-size: 26px;
+  letter-spacing: 0.5px;
+  font-weight: 700;
+}
+#header h1 span { color: var(--accent); }
+#header .subtitle {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  max-width: 420px;
+}
+
+/* ---------- View bar ---------- */
+#viewbar {
+  position: fixed;
+  top: 16px;
+  right: 18px;
+  z-index: 10;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 60vw;
+}
+#viewbar button {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: all 0.15s ease;
+}
+#viewbar button:hover { border-color: var(--accent); color: #fff; }
+#viewbar button.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #04101f;
+  font-weight: 600;
+}
+#viewbar button.toggled {
+  background: var(--accent2);
+  border-color: var(--accent2);
+  color: #241300;
+  font-weight: 600;
+}
+
+/* ---------- Info panel ---------- */
+#infopanel {
+  position: fixed;
+  left: 18px;
+  bottom: 18px;
+  z-index: 10;
+  width: 340px;
+  max-width: calc(100vw - 36px);
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 14px;
+  padding: 18px 20px 20px;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 12px 40px rgba(0,0,0,0.45);
+  transition: transform 0.25s ease, opacity 0.25s ease;
+}
+#infopanel.hidden {
+  transform: translateY(20px);
+  opacity: 0;
+  pointer-events: none;
+}
+#infoclose {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 22px;
+  cursor: pointer;
+  line-height: 1;
+}
+#infoclose:hover { color: #fff; }
+#info-tag {
+  display: inline-block;
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #04101f;
+  background: var(--accent);
+  border-radius: 20px;
+  padding: 3px 10px;
+  font-weight: 700;
+}
+#info-name { margin: 10px 0 6px; font-size: 20px; }
+#info-desc { margin: 0 0 12px; font-size: 13.5px; color: var(--muted); line-height: 1.5; }
+#info-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+#info-meta .chip {
+  font-size: 11.5px;
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 20px;
+  padding: 3px 10px;
+  color: var(--text);
+}
+
+/* ---------- Legend ---------- */
+#legend {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 10;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  backdrop-filter: blur(8px);
+  max-width: 230px;
+}
+.legend-title {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+#legend-list { list-style: none; margin: 0; padding: 0; }
+#legend-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  padding: 3px 0;
+  cursor: pointer;
+  color: var(--text);
+}
+#legend-list li:hover { color: var(--accent); }
+#legend-list .dot {
+  width: 10px; height: 10px; border-radius: 50%;
+  flex: 0 0 auto;
+  box-shadow: 0 0 6px rgba(0,0,0,0.4);
+}
+
+/* ---------- Hint ---------- */
+#hint {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 20px;
+  padding: 7px 16px;
+  backdrop-filter: blur(8px);
+  white-space: nowrap;
+}
+#hint strong { color: var(--text); }
+
+/* ---------- Labels (CSS2D) ---------- */
+.sector-label {
+  color: #dfe8ff;
+  font-size: 12px;
+  font-weight: 600;
+  text-shadow: 0 1px 4px rgba(0,0,0,0.9);
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+}
+.landmark-label {
+  /* Zero-width anchor: CSS2DRenderer centers this element on the
+     projected point, so the dot lands exactly on the landmark and
+     the text hangs off to the right. */
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  user-select: none;
+}
+.landmark-label .lm-inner {
+  position: absolute;
+  left: -4px;   /* centre the 7px dot on the anchor point */
+  top: -4px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  color: #ffd27a;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-shadow: 0 1px 5px rgba(0,0,0,0.95);
+}
+.landmark-label .lm-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--accent2);
+  box-shadow: 0 0 8px var(--accent2);
+}
+.labels-off .sector-label,
+.labels-off .landmark-label { display: none; }
+
+/* ---------- Loading ---------- */
+#loading {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  transition: opacity 0.5s ease;
+}
+#loading.done { opacity: 0; pointer-events: none; }
+#loading p { color: var(--muted); font-size: 14px; }
+.spinner {
+  width: 46px; height: 46px;
+  border: 4px solid rgba(120,160,255,0.2);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- Fatal WebGL error card ---------- */
+.fatal-card {
+  max-width: 560px;
+  margin: 0 20px;
+  padding: 26px 30px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 14px;
+  text-align: left;
+}
+.fatal-card h2 {
+  margin: 0 0 10px;
+  font-size: 20px;
+  color: #ff8f8f;
+}
+.fatal-card .fatal-msg {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  word-break: break-word;
+}
+.fatal-card ul {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text);
+}
+.fatal-card code {
+  background: rgba(120,160,255,0.12);
+  border: 1px solid var(--panel-border);
+  border-radius: 5px;
+  padding: 1px 6px;
+  font-size: 12px;
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 720px) {
+  #header .subtitle { display: none; }
+  #legend { display: none; }
+  #hint { display: none; }
+  #viewbar { max-width: 92vw; }
+  #infopanel { width: calc(100vw - 36px); }
+}

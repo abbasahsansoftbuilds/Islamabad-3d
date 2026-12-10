@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Islamabad 3D — Interactive City Visualization</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="app"></div>
+
+  <!-- Title / header -->
+  <header id="header">
+    <h1>Islamabad <span>3D</span></h1>
+    <p class="subtitle">Interactive 3D map of the capital — sectors, landmarks &amp; the Margalla Hills</p>
+  </header>
+
+  <!-- View controls -->
+  <div id="viewbar">
+    <button data-view="overview" class="active">Overview</button>
+    <button data-view="north">North / Hills</button>
+    <button data-view="bluearea">Blue Area</button>
+    <button data-view="govt">Government</button>
+    <button data-view="south">South</button>
+    <button id="btn-daynight" title="Toggle day / night">🌙 Night</button>
+    <button id="btn-labels" title="Toggle labels">🏷️ Labels</button>
+    <button id="btn-rotate" title="Auto-rotate">⟳ Auto-rotate</button>
+  </div>
+
+  <!-- Info panel (appears when a sector/landmark is clicked) -->
+  <aside id="infopanel" class="hidden">
+    <button id="infoclose" aria-label="Close">×</button>
+    <div id="info-tag" class="tag">Sector</div>
+    <h2 id="info-name">—</h2>
+    <p id="info-desc">—</p>
+    <div id="info-meta"></div>
+  </aside>
+
+  <!-- Legend -->
+  <div id="legend">
+    <div class="legend-title">Landmarks</div>
+    <ul id="legend-list"></ul>
+  </div>
+
+  <!-- Help / controls hint -->
+  <div id="hint">
+    <strong>Drag</strong> to orbit · <strong>Scroll</strong> to zoom · <strong>Right-drag</strong> to pan · <strong>Click</strong> a sector or landmark for info
+  </div>
+
+  <!-- Loading overlay -->
+  <div id="loading">
+    <div class="spinner"></div>
+    <p id="loading-msg">Building Islamabad…</p>
+  </div>
+
+  <script>
+    // If the module graph fails (e.g. a bad import), show the error on the
+    // overlay instead of spinning forever.
+    (function () {
+      function show(msg) {
+        var el = document.getElementById('loading-msg');
+        if (el) el.textContent = 'Load error: ' + msg;
+      }
+      window.addEventListener('error', function (e) { show(e.message); });
+      window.addEventListener('unhandledrejection', function (e) {
+        show((e.reason && e.reason.message) || String(e.reason));
+      });
+      // When Vite's dev server reconnects after a failed load, reload once
+      // so a stale/dead module graph never pins the loading screen.
+      var ws = null;
+      try { ws = new WebSocket('ws://' + location.host); } catch (e) { return; }
+      ws.onmessage = function (ev) {
+        if (typeof ev.data === 'string' && ev.data.indexOf('{"type":"full-reload"') === 0) {
+          location.reload();
+        }
+      };
+    })();
+  </script>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
