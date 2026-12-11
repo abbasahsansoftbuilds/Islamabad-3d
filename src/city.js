@@ -5,8 +5,13 @@
 import * as THREE from 'three';
 import {
   SECTOR, ROAD, PITCH, COL0_X, ROW0_Z, colX, rowZ,
-  BANDS, BAND_SECTORS, BLUE_AREA, COLORS, ROADS, sectorWorld,
+  BANDS, BAND_SECTORS, BLUE_AREA, RED_ZONE, LANDMARKS, COLORS, ROADS, sectorWorld,
 } from './config.js';
+
+// Quick id → landmark lookup (ids like 'iiui', 'nust' are used for
+// clearance radii inside sectors).
+const LANDMARK_BY_ID = {};
+for (const lm of LANDMARKS) LANDMARK_BY_ID[lm.id] = lm;
 
 // Deterministic RNG so the city looks the same every load.
 function makeRng(seed) {
@@ -36,10 +41,18 @@ export function createCity(scene, labelContainer) {
 
   // ---- Collect building transforms, then bake into InstancedMesh ----
   const buildingXf = [];   // { x, z, w, d, h, color, rotY }
+  const roofXf = [];       // small roof caps / parapet boxes
+  const treeXf = [];       // { x, z, r, h } street trees
   const rng = makeRng(20261209);
 
   function pushBuilding(x, z, w, d, h, color, rotY = 0) {
     buildingXf.push({ x, z, w, d, h, color, rotY });
+  }
+  function pushRoof(x, z, w, d, baseY, h, color) {
+    roofXf.push({ x, z, w, d, baseY, h, color });
+  }
+  function pushTree(x, z, r) {
+    treeXf.push({ x, z, r, h: r * (2.2 + rng() * 1.4) });
   }
 
   // ---- Sector ground pads + buildings -------------------------------
@@ -47,6 +60,8 @@ export function createCity(scene, labelContainer) {
   // Sectors occupied by a dedicated landmark (park / zoo): skip generic
   // buildings so the landmark model isn't buried under boxes.
   const RESERVED = new Set(['F-9', 'F-10']);
+  // Extra clearance for landmark campuses inside a sector (universities etc).
+  const CLEARANCE = { IIUI: 62, NUST: 58, QAU: 55, AIOU: 45 };
 
   for (const band of BANDS) {
     const style = BAND_STYLE[band.letter] || BAND_STYLE.G;
@@ -72,38 +87,81 @@ export function createCity(scene, labelContainer) {
       clickables.push(pad);
 
       if (!reserved) {
+        // Landmark campus inside this sector? (IIUI, NUST, QAU, AIOU…)
+        let clearR = 0;
+        for (const key of Object.keys(CLEARANCE)) {
+          const lm = LANDMARK_BY_ID[key.toLowerCase()];
+          if (lm && Math.abs(lm.x - cx) < SECTOR && Math.abs(lm.z - cz) < SECTOR) {
+            clearR = Math.max(clearR, CLEARANCE[key]);
+          }
+        }
+
         // ---- Buildings within the sector ----
         const half = SECTOR / 2 - 14;
         const cell = 30;                 // grid cell for placing buildings
-        const markazR = 26;              // markaz clearance radius at centre
+        const markazR = style.markaz ? 30 : 0;  // markaz clearance radius at centre
         for (let gx = -half; gx <= half; gx += cell) {
           for (let gz = -half; gz <= half; gz += cell) {
-            const bx = cx + gx, bz = cz + gz;
+            if (clearR && Math.hypot(gx, gz) < clearR) continue;
             // skip markaz centre
-            if (Math.hypot(gx, gz) < markazR + 16) continue;
+            if (markazR && Math.hypot(gx, gz) < markazR + 16) continue;
             if (rng() > style.density) continue;
             // jitter within cell
-            const jx = bx + (rng() - 0.5) * 10;
-            const jz = bz + (rng() - 0.5) * 10;
-            const wdt = 14 + rng() * 14;
-            const dep = 14 + rng() * 14;
-            const hgt = style.minH + rng() * (style.maxH - style.minH);
+            const jx = cx + gx + (rng() - 0.5) * 10;
+            const jz = cz + gz + (rng() - 0.5) * 10;
+            // Varied footprints: mostly rectangular blocks, some L-shapes
+            // and a few low wide slabs (apartment blocks).
+            const r = rng();
+            let wdt, dep, hgt;
+            if (r < 0.15) {                       // wide low slab
+              wdt = 30 + rng() * 14; dep = 12 + rng() * 6;
+              hgt = style.minH + rng() * (style.maxH - style.minH) * 0.55;
+            } else if (r < 0.3) {                 // narrow tower-ish block
+              wdt = 10 + rng() * 8; dep = 10 + rng() * 8;
+              hgt = style.minH + rng() * (style.maxH - style.minH);
+            } else {                              // standard block
+              wdt = 14 + rng() * 14; dep = 14 + rng() * 14;
+              hgt = style.minH + rng() * (style.maxH - style.minH);
+            }
             const color = style.palette[Math.floor(rng() * style.palette.length)];
-            pushBuilding(jx, jz, wdt, dep, hgt, color, 0);
+            const rotY = (rng() < 0.25 ? Math.PI / 2 : 0) + (rng() - 0.5) * 0.06;
+            pushBuilding(jx, jz, wdt, dep, hgt, color, rotY);
+            // Some buildings get a darker roof cap (parapet / roof box)
+            if (rng() < 0.4) {
+              const capH = 1.5 + rng() * 2;
+              pushRoof(jx, jz, wdt * 0.7, dep * 0.7, hgt, capH, 0x8a8378);
+            }
           }
         }
 
         // ---- Markaz (central market) — a small cluster ----
         if (style.markaz) {
-          const n = 4 + Math.floor(rng() * 3);
+          const n = 5 + Math.floor(rng() * 4);
           for (let i = 0; i < n; i++) {
-            const a = (i / n) * Math.PI * 2 + rng();
-            const r = 8 + rng() * 12;
+            const a = (i / n) * Math.PI * 2 + rng() * 0.6;
+            const r = 9 + rng() * 14;
             const mx = cx + Math.cos(a) * r;
             const mz = cz + Math.sin(a) * r;
-            const hgt = 12 + rng() * 16;
-            pushBuilding(mx, mz, 16 + rng() * 8, 16 + rng() * 8, hgt, 0xb8a888, 0);
+            const hgt = 10 + rng() * 14;
+            pushBuilding(mx, mz, 14 + rng() * 10, 14 + rng() * 10, hgt, 0xb8a888, 0);
           }
+          // A small plaza slab at the markaz centre
+          pushRoof(cx, cz, 26, 26, 0.4, 0.6, 0xcabfa8);
+        }
+
+        // ---- Street trees around the sector edge ----
+        const treeN = 10 + Math.floor(rng() * 8);
+        for (let i = 0; i < treeN; i++) {
+          const side = Math.floor(rng() * 4);
+          const t = (rng() - 0.5) * (SECTOR - 20);
+          const e = SECTOR / 2 - 6;
+          const tx2 = side === 0 ? cx + t : side === 1 ? cx + e : side === 2 ? cx + t : cx - e;
+          const tz2 = side === 0 ? cz - e : side === 1 ? cz + t : side === 2 ? cz + e : cz + t;
+          pushTree(tx2, tz2, 3.5 + rng() * 3);
+        }
+        // A few trees inside the sector too
+        for (let i = 0; i < 6; i++) {
+          pushTree(cx + (rng() - 0.5) * (SECTOR - 40), cz + (rng() - 0.5) * (SECTOR - 40), 3 + rng() * 3);
         }
       }
 
@@ -120,19 +178,84 @@ export function createCity(scene, labelContainer) {
     });
   }
 
+  // ---- Red Zone / G-5 government precinct ---------------------------
+  // A strip between the F band (row 1) and the Blue Area strip (row 2),
+  // centred on Constitution Avenue.  Low, formal government blocks with
+  // generous gardens — no generic residential fill.
+  {
+    const rzRng = makeRng(4242);
+    const zMid = RED_ZONE.rowZ;
+    for (let x = RED_ZONE.xMin; x <= RED_ZONE.xMax; x += 56) {
+      // Skip where landmark buildings already sit (they are models).
+      const nearLandmark = Math.abs(x - 150) < 40 || Math.abs(x - 260) < 40 ||
+        Math.abs(x - 90) < 36 || Math.abs(x - 330) < 60;
+      if (nearLandmark) continue;
+      // Two rows of low government blocks flanking Constitution Avenue
+      for (const dz of [-46, 46]) {
+        if (rzRng() < 0.25) continue;
+        const wdt = 26 + rzRng() * 16;
+        const dep = 16 + rzRng() * 10;
+        const hgt = 12 + rzRng() * 14;
+        pushBuilding(x + (rzRng() - 0.5) * 10, zMid + dz, wdt, dep, hgt,
+          rzRng() < 0.5 ? 0xe8e2d2 : 0xded6c6, 0);
+        if (rzRng() < 0.5) pushRoof(x, zMid + dz, wdt * 0.6, dep * 0.6, hgt, 2, 0x9a938a);
+      }
+      // Garden trees along the avenue
+      if (rzRng() < 0.6) pushTree(x + (rzRng() - 0.5) * 20, zMid + (rzRng() - 0.5) * 24, 3 + rzRng() * 2);
+    }
+    // Diplomatic Enclave (G-5/4): embassy blocks east of the Secretariat
+    const deRng = makeRng(9090);
+    for (let i = 0; i < 14; i++) {
+      const ex = 300 + deRng() * 130;
+      const ez = -390 + deRng() * 90;
+      pushBuilding(ex, ez, 14 + deRng() * 10, 12 + deRng() * 8, 8 + deRng() * 8,
+        0xd9cdb8, deRng() < 0.5 ? 0 : Math.PI / 2);
+      pushTree(ex + 12, ez + 10, 2.5 + deRng() * 2);
+    }
+
+    // Red Zone clickable pad + label
+    const rzPad = new THREE.Mesh(
+      new THREE.BoxGeometry(RED_ZONE.xMax - RED_ZONE.xMin, 2, 120),
+      new THREE.MeshStandardMaterial({ color: 0xd9cdb8, roughness: 0.8, transparent: true, opacity: 0.0 })
+    );
+    rzPad.position.set((RED_ZONE.xMin + RED_ZONE.xMax) / 2, 1.2, RED_ZONE.rowZ);
+    rzPad.userData = { kind: 'sector', label: RED_ZONE.label, band: 'G-5', type: 'govt', desc: RED_ZONE.desc };
+    rzPad.name = 'pad-redzone';
+    group.add(rzPad);
+    clickables.push(rzPad);
+    if (labelContainer) {
+      const el = document.createElement('div');
+      el.className = 'sector-label';
+      el.textContent = RED_ZONE.label;
+      const obj = new THREE.Object3D();
+      obj.position.set((RED_ZONE.xMin + RED_ZONE.xMax) / 2, 8, RED_ZONE.rowZ);
+      group.add(obj);
+      labels.push({ el, object3D: obj });
+    }
+  }
+
   // ---- Blue Area towers --------------------------------------------
+  // Dense CBD strip in the gap row (row 2) between cols 1 and 3 —
+  // i.e. world X from colX(3)=232 to colX(1)=584 along Jinnah Avenue.
   const baRowZ = rowZ(BLUE_AREA.row);
   const baCenterX = (colX(BLUE_AREA.colStart) + colX(BLUE_AREA.colEnd)) / 2;
-  // Blue Area towers — kept out of the Red Zone corridor (x < 320) so the
-  // Parliament / Secretariat / Aiwan-e-Sadr buildings stay visible.
   const towerRng = makeRng(777);
-  for (let i = 0; i < 22; i++) {
-    const tx = 360 + towerRng() * 520;
-    const tz = baRowZ + (towerRng() - 0.5) * 90;
+  for (let i = 0; i < 26; i++) {
+    const tx = 240 + towerRng() * 340;          // cols 1–3 strip
+    const tz = baRowZ + (towerRng() - 0.5) * 96;
     const hgt = 55 + towerRng() * 95;
     const wdt = 22 + towerRng() * 18;
     const dep = 22 + towerRng() * 18;
     pushBuilding(tx, tz, wdt, dep, hgt, COLORS.glass, 0);
+    // Rooftop mechanical box on the taller towers
+    if (hgt > 100) pushRoof(tx, tz, wdt * 0.5, dep * 0.5, hgt, 4, 0x6a7a88);
+  }
+  // New Blue Area extension: a few towers opposite F-9 Park (west of col 3)
+  for (let i = 0; i < 6; i++) {
+    const tx = 60 + towerRng() * 140;
+    const tz = baRowZ + (towerRng() - 0.5) * 80;
+    pushBuilding(tx, tz, 20 + towerRng() * 14, 20 + towerRng() * 14,
+      40 + towerRng() * 55, COLORS.glass, 0);
   }
   // Blue Area clickable pad (invisible-ish picker over the strip)
   const baPad = new THREE.Mesh(
@@ -180,10 +303,85 @@ export function createCity(scene, labelContainer) {
   if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
   group.add(inst);
 
+  // ---- Bake roof caps -----------------------------------------------
+  if (roofXf.length) {
+    const roofMat = new THREE.MeshStandardMaterial({ roughness: 0.9 });
+    const rInst = new THREE.InstancedMesh(boxGeo, roofMat, roofXf.length);
+    rInst.castShadow = true;
+    rInst.name = 'roofs';
+    roofXf.forEach((b, i) => {
+      p.set(b.x, 2 + b.baseY, b.z);
+      s.set(b.w, b.h, b.d);
+      q.identity();
+      m.compose(p, q, s);
+      rInst.setMatrixAt(i, m);
+      rInst.setColorAt(i, col.setHex(b.color));
+    });
+    rInst.instanceMatrix.needsUpdate = true;
+    if (rInst.instanceColor) rInst.instanceColor.needsUpdate = true;
+    group.add(rInst);
+  }
+
+  // ---- Bake street trees (cone canopy + trunk skipped for perf:      ----
+  //     a single cone per tree reads well at city scale) ---------------
+  if (treeXf.length) {
+    const treeGeo = new THREE.ConeGeometry(1, 1, 6);
+    treeGeo.translate(0, 0.5, 0);
+    const treeMat = new THREE.MeshStandardMaterial({ roughness: 1 });
+    const tInst = new THREE.InstancedMesh(treeGeo, treeMat, treeXf.length);
+    tInst.castShadow = true;
+    tInst.name = 'trees';
+    const treeColors = [0x4f7a3a, 0x5c8a46, 0x46703a, 0x6a9450];
+    treeXf.forEach((t, i) => {
+      p.set(t.x, 2, t.z);
+      s.set(t.r, t.h, t.r);
+      q.identity();
+      m.compose(p, q, s);
+      tInst.setMatrixAt(i, m);
+      tInst.setColorAt(i, col.setHex(treeColors[i % treeColors.length]));
+    });
+    tInst.instanceMatrix.needsUpdate = true;
+    if (tInst.instanceColor) tInst.instanceColor.needsUpdate = true;
+    group.add(tInst);
+  }
+
   // ---- Roads --------------------------------------------------------
   createRoads(group, clickables);
+  createLocalRoads(group);
 
   return { group, clickables, labels, buildingCount: buildingXf.length };
+}
+
+// ---- Local sector lanes --------------------------------------------
+// Thin grey strips along every sector boundary — the real Islamabad
+// grid has a local road between all sectors.  Axis-aligned plane strips.
+function createLocalRoads(group) {
+  const mat = new THREE.MeshStandardMaterial({ color: 0x565b63, roughness: 1 });
+  const LANE = 7;                       // lane width
+  const xMin = colX(7) - PITCH / 2;     // west-most boundary lane
+  const xMax = colX(0) + PITCH / 2;     // east-most boundary lane
+  const zMin = rowZ(0) - PITCH / 2;     // north edge of E band
+  const zMax = rowZ(5) + PITCH / 2;     // south edge of I band
+
+  const addStrip = (x, z, w, d) => {
+    const g = new THREE.PlaneGeometry(w, d);
+    g.rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.position.set(x, 0.4, z);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  };
+
+  // Vertical lanes on column boundaries (between col c and c+1)
+  for (let c = 0; c <= 7; c++) {
+    const x = colX(0) - PITCH * c - PITCH / 2;
+    addStrip(x, (zMin + zMax) / 2, LANE, zMax - zMin);
+  }
+  // Horizontal lanes on row boundaries
+  for (let r = 0; r <= 6; r++) {
+    const z = rowZ(0) - PITCH / 2 + PITCH * r;
+    addStrip((xMin + xMax) / 2, z, xMax - xMin, LANE);
+  }
 }
 
 // ---- Road network --------------------------------------------------

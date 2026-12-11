@@ -13,6 +13,15 @@ function mat(color, opts = {}) {
   });
 }
 
+// Deterministic RNG (same LCG as city.js) for repeatable landmark detail.
+function makeRng(seed) {
+  let s = seed >>> 0;
+  return function () {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
 export function createLandmarks(scene, labelContainer) {
   const group = new THREE.Group();
   group.name = 'landmarks';
@@ -213,7 +222,76 @@ function buildGovtBlock(lm) {
 // ---- Government dispatcher (Secretariat vs Aiwan-e-Sadr) -----------
 function buildGovt(lm) {
   if (lm.id === 'parliament') return buildParliament(lm);
+  if (lm.id === 'supreme-court') return buildSupremeCourt(lm);
+  if (lm.id === 'diplomatic-enclave') return buildDiplomaticEnclave(lm);
   return buildGovtBlock(lm);
+}
+
+// ---- Supreme Court: modernist courtyard complex ---------------------
+function buildSupremeCourt(lm) {
+  const g = new THREE.Group();
+  const stone = mat(lm.color, { roughness: 0.75 });
+
+  // Courtyard ring of blocks around an open square
+  const blockGeo = new THREE.BoxGeometry(46, 16, 14);
+  for (const [bx, bz, ry] of [[0, -26, 0], [0, 26, 0], [-30, 0, Math.PI / 2], [30, 0, Math.PI / 2]]) {
+    const b = new THREE.Mesh(blockGeo, stone);
+    b.position.set(bx, 8, bz);
+    b.rotation.y = ry;
+    g.add(b);
+  }
+  // Central lawn + flag
+  const lawn = new THREE.Mesh(new THREE.BoxGeometry(44, 0.8, 38), mat(0x5c9a4e));
+  lawn.position.y = 0.4;
+  g.add(lawn);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 22, 6), mat(0xdddddd));
+  pole.position.y = 11;
+  g.add(pole);
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(8, 5), mat(0x01411f, { side: THREE.DoubleSide }));
+  flag.position.set(4, 19, 0);
+  g.add(flag);
+  return g;
+}
+
+// ---- Diplomatic Enclave (G-5/4): embassy blocks behind a wall -------
+function buildDiplomaticEnclave(lm) {
+  const g = new THREE.Group();
+  const wallMat = mat(0xcfc4ae, { roughness: 0.9 });
+
+  // Perimeter wall (thin ring of boxes)
+  const W = 150, D = 96, t = 2;
+  const wallGeoX = new THREE.BoxGeometry(W, 6, t);
+  const wallGeoZ = new THREE.BoxGeometry(t, 6, D);
+  for (const [wx, wz, geo] of [
+    [0, -D / 2, wallGeoX], [0, D / 2, wallGeoX],
+    [-W / 2, 0, wallGeoZ], [W / 2, 0, wallGeoZ],
+  ]) {
+    const wl = new THREE.Mesh(geo, wallMat);
+    wl.position.set(wx, 3, wz);
+    g.add(wl);
+  }
+
+  // Embassy blocks inside, each with a small flag pole
+  const rng = makeRng(31337);
+  const palette = [0xd9cdb8, 0xcfc4ae, 0xe0d8c4, 0xc8bfa8];
+  for (let i = 0; i < 8; i++) {
+    const ex = -55 + (i % 4) * 37 + (rng() - 0.5) * 6;
+    const ez = -22 + Math.floor(i / 4) * 44 + (rng() - 0.5) * 6;
+    const bw = 18 + rng() * 8, bd = 14 + rng() * 6, bh = 8 + rng() * 6;
+    const b = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), mat(palette[i % palette.length]));
+    b.position.set(ex, bh / 2, ez);
+    g.add(b);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 12, 5), mat(0xdddddd));
+    pole.position.set(ex + bw / 2 + 3, 6, ez);
+    g.add(pole);
+    const flag = new THREE.Mesh(
+      new THREE.PlaneGeometry(4, 2.5),
+      mat([0x01411f, 0x003893, 0xde2910, 0x000000][i % 4], { side: THREE.DoubleSide })
+    );
+    flag.position.set(ex + bw / 2 + 5, 10.5, ez);
+    g.add(flag);
+  }
+  return g;
 }
 
 // ---- Commercial tower (Centaurus-style) ----------------------------
@@ -248,6 +326,7 @@ function buildCommercial(lm) {
 
 // ---- Urban park (F-9 Park, Zoo) ------------------------------------
 function buildPark(lm) {
+  if (lm.id === 'shakarparian') return buildMonument(lm);
   const g = new THREE.Group();
   const grass = mat(lm.color, { roughness: 1 });
 
@@ -277,6 +356,52 @@ function buildPark(lm) {
     g.add(trunk);
     const crown = new THREE.Mesh(crownGeo, crownMat);
     crown.position.set(tx, 10, tz);
+    g.add(crown);
+  }
+  return g;
+}
+
+// ---- Shakarparian & Pakistan Monument -------------------------------
+// A ring of tilted stone petals on a low hill — the national memorial.
+function buildMonument(lm) {
+  const g = new THREE.Group();
+
+  // Low hill
+  const hill = new THREE.Mesh(
+    new THREE.SphereGeometry(60, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+    mat(0x74a862, { roughness: 1 })
+  );
+  hill.scale.set(1.3, 0.28, 1.3);
+  g.add(hill);
+
+  // Petal ring: 7 curved-ish slabs leaning inward (3 big + 4 small)
+  const stone = mat(0xb9b2a4, { roughness: 0.7 });
+  const petalGeoBig = new THREE.BoxGeometry(10, 34, 3.5);
+  const petalGeoSmall = new THREE.BoxGeometry(8, 24, 3);
+  for (let i = 0; i < 7; i++) {
+    const big = i < 3;
+    const a = (i / 7) * Math.PI * 2;
+    const r = big ? 16 : 26;
+    const petal = new THREE.Mesh(big ? petalGeoBig : petalGeoSmall, stone);
+    petal.position.set(Math.cos(a) * r, (big ? 17 : 12) + 8, Math.sin(a) * r);
+    // Lean each petal toward the centre
+    petal.rotation.y = -a;
+    petal.rotation.z = 0.28;
+    petal.rotation.x = big ? 0 : 0;
+    g.add(petal);
+  }
+
+  // Memorial plaza + a few trees on the slope
+  const plaza = new THREE.Mesh(new THREE.CylinderGeometry(34, 34, 1, 28), mat(0xcabfa8));
+  plaza.position.y = 16.5;
+  g.add(plaza);
+  const rng = makeRng(555);
+  for (let i = 0; i < 16; i++) {
+    const a = rng() * Math.PI * 2;
+    const r = 40 + rng() * 26;
+    const tx = Math.cos(a) * r, tz = Math.sin(a) * r;
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(3.6, 9, 6), mat(0x3f7a3a));
+    crown.position.set(tx, 6 + rng() * 4, tz);
     g.add(crown);
   }
   return g;
